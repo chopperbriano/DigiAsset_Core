@@ -12,6 +12,8 @@ on:
   push:
     tags:
       - 'v*'
+    branches:
+      - ci/release-build-check   # TEMPORARY - do not merge
   workflow_dispatch:
 
 env:
