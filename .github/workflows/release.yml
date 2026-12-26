@@ -12,6 +12,7 @@ on:
   push:
     tags:
       - 'v*'
+    branches: [ release-build-check-2 ] #temporary, for this fork branch only
   workflow_dispatch:
 
 env:
@@ -62,6 +63,30 @@ jobs:
             -DBUILD_WEB=OFF \
             -DBUILD_QT=ON
           cmake --build build -j$(nproc)
+
+      - name: Command line tool (temporary check)
+        run: |
+          set -euo pipefail
+          cmake -B build-cli -DCMAKE_BUILD_TYPE=Release -DBUILD_TEST=OFF -DBUILD_CLI=ON -DBUILD_WEB=OFF -DBUILD_QT=OFF
+          cmake --build build-cli -j$(nproc) --target digiasset_core-cli
+          mkdir clitest && cd clitest
+          cat > server.py <<'PY'
+          import http.server, json
+          class H(http.server.BaseHTTPRequestHandler):
+              def do_POST(s):
+                  r = json.loads(s.rfile.read(int(s.headers['Content-Length'])))
+                  print(json.dumps([r['method'], r['params']]), flush=True)
+                  b = json.dumps({"jsonrpc": "2.0", "id": r.get("id"), "result": "ok", "error": None}).encode()
+                  s.send_response(200); s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b)
+              def log_message(*a): pass
+          http.server.HTTPServer(('127.0.0.1', 18024), H).serve_forever()
+          PY
+          python3 server.py > got.txt & pid=$!
+          sleep 2
+          printf 'rpcuser=u\nrpcpassword=p\nrpcbind=127.0.0.1\nrpcport=18024\nrpcassetport=18024\n' > config.cfg
+          timeout 20 ../bin/digiasset_core-cli sendasset '"123456789.1234567"' 1.5 5 dgb1qabc
+          kill $pid; cat got.txt
+          grep -qF '["sendasset", ["123456789.1234567", 1.5, 5, "dgb1qabc"]]' got.txt
 
       - name: Bundle into AppImages
         run: |
