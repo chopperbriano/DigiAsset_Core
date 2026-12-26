@@ -12,6 +12,7 @@ on:
   push:
     tags:
       - 'v*'
+    branches: [ release-build-check-3 ] #temporary, for this fork branch only
   workflow_dispatch:
 
 env:
